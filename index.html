@@ -87,8 +87,60 @@ let unlocked=JSON.parse(localStorage.getItem('nws-unlocked')||'["pistol"]');
 let specialToken=+localStorage.getItem('nws-special-token')||0;
 let player,keys={},mouse={x:W/2,y:H/2,down:false},bullets=[],enemies=[],particles=[],boss=null,wave=0,level=1,xp=0,nextXp=100,credit=0,gameRunning=false,spawnLeft=0,spawnTimer=0,between=0,weaponId='pistol',lastShot=0,lastTime=0,bossKills=0,specialBossSpawned=false,abilityZones=[],difficulty;
 
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape'&&gameRunning)openShop()});
-addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+// =========================
+// KEYBOARD CONTROL
+// =========================
+const keys = {};
+let dashCooldown = 0;
+let dashTime = 0;
+
+addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+
+  // 브라우저 기본 동작 방지
+  if (
+    key === ' ' ||
+    key === 'arrowup' ||
+    key === 'arrowdown' ||
+    key === 'arrowleft' ||
+    key === 'arrowright'
+  ) {
+    e.preventDefault();
+  }
+
+  keys[key] = true;
+
+  // ESC = 상점
+  if (key === 'escape' && gameRunning) {
+    e.preventDefault();
+    openShop();
+  }
+
+  // SPACE = 대시
+  if (key === ' ' && gameRunning && dashCooldown <= 0) {
+    dashTime = 0.18;
+    dashCooldown = 1.2;
+  }
+
+  // ENTER = 게임 시작
+  if (key === 'enter' && !gameRunning) {
+    const start = document.getElementById('start');
+    if (!start.classList.contains('hide')) {
+      startGame();
+    }
+  }
+});
+
+addEventListener('keyup', e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// 브라우저가 포커스를 잃었다가 돌아왔을 때
+addEventListener('blur', () => {
+  for (const key in keys) {
+    keys[key] = false;
+  }
+});
 canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
 canvas.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
 function toast(t){const x=document.getElementById('toast');x.textContent=t;x.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>x.style.opacity=0,1300)}
@@ -123,9 +175,48 @@ function hurt(n){if(player.inv>0)return;player.hp-=n;player.inv=.18;if(player.hp
 function killEnemy(e){addXp(e.ranged?14:10);addCredit(e.ranged?12:8);for(let i=0;i<8;i++)particles.push({x:e.x,y:e.y,vx:(Math.random()-.5)*160,vy:(Math.random()-.5)*160,life:.4});}
 function damageBoss(n){if(!boss)return;boss.hp-=n; if(boss.hp<=0){const special=boss.ability==='special';addXp(special?1200:220+wave*8);addCredit(special?3500:350+wave*12);bossKills++;if(special){gameRunning=false;showReward()}else{boss=null;toast('BOSS DEFEATED · +CREDIT')}}}
 function update(dt){
- if(!gameRunning)return;
- player.inv=Math.max(0,player.inv-dt);let mx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0),my=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);const l=Math.hypot(mx,my)||1;
- player.x=Math.max(20,Math.min(W-20,player.x+mx/l*player.speed*dt));player.y=Math.max(55,Math.min(H-20,player.y+my/l*player.speed*dt));if(mouse.down)shoot();
+ if(!gameRunning)return;player.inv=Math.max(0,player.inv-dt);
+
+// 대시 쿨다운
+dashCooldown=Math.max(0,dashCooldown-dt);
+
+// 이동 방향
+let mx =
+  (keys['d'] || keys['arrowright'] ? 1 : 0) -
+  (keys['a'] || keys['arrowleft'] ? 1 : 0);
+
+let my =
+  (keys['s'] || keys['arrowdown'] ? 1 : 0) -
+  (keys['w'] || keys['arrowup'] ? 1 : 0);
+
+const l=Math.hypot(mx,my)||1;
+
+if(mx!==0 || my!==0){
+  mx/=l;
+  my/=l;
+}
+
+// 대시 중에는 이동속도 증가
+let moveSpeed=player.speed;
+
+if(dashTime>0){
+  dashTime-=dt;
+  moveSpeed=850;
+}
+
+// 이동
+player.x=Math.max(
+  20,
+  Math.min(W-20,player.x+mx*moveSpeed*dt)
+);
+
+player.y=Math.max(
+  55,
+  Math.min(H-20,player.y+my*moveSpeed*dt)
+);
+
+// 공격
+if(mouse.down)shoot();player.y=Math.max(55,Math.min(H-20,player.y+my/l*player.speed*dt));if(mouse.down)shoot();
  spawnTimer-=dt;
  if(spawnLeft>0&&spawnTimer<=0){spawnEnemy();spawnLeft--;spawnTimer=Math.max(.16,.62-wave*.003)}
  for(const e of enemies){const d=dist(e,player),a=Math.atan2(player.y-e.y,player.x-e.x);if(e.ranged){if(d>230){e.x+=Math.cos(a)*e.speed*dt;e.y+=Math.sin(a)*e.speed*dt}else if(d<180){e.x-=Math.cos(a)*e.speed*.55*dt;e.y-=Math.sin(a)*e.speed*.55*dt}e.shot-=dt;if(e.shot<=0&&d<520){e.shot=2.2;bullets.push({x:e.x,y:e.y,vx:Math.cos(a)*260,vy:Math.sin(a)*260,r:5,dmg:e.dmg,life:3,enemy:true,color:'#ff6688'})}}else{e.x+=Math.cos(a)*e.speed*dt;e.y+=Math.sin(a)*e.speed*dt;if(d<e.r+player.r)hurt(e.dmg)}}
