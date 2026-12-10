@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEON WAVE SURVIVOR</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#050914;color:#eaf7ff;font-family:Inter,system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;background:radial-gradient(circle at 50% 45%,#10233d,#050914 70%)}
+#ui{position:fixed;inset:0;pointer-events:none}.hud{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.pill{background:#091426e8;border:1px solid #2a4868;border-radius:12px;padding:7px 10px;font-size:13px;box-shadow:0 5px 20px #0008}.pill b{color:#62e6ff}
+#start,#shop,#reward,#gameover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#02050bd9;pointer-events:auto}.panel{width:min(920px,92vw);max-height:92vh;overflow:auto;background:linear-gradient(145deg,#0a1425,#07101d);border:1px solid #31506f;border-radius:22px;padding:24px;box-shadow:0 25px 90px #000b}.title{text-align:center;font-size:clamp(32px,7vw,68px);font-weight:950;letter-spacing:-3px;color:#67eaff;text-shadow:0 0 30px #2adfff88}.sub{text-align:center;color:#9db5c9}.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.btn{border:1px solid #385b7b;background:#0d1c30;color:#eaf7ff;padding:12px 16px;border-radius:12px;font-weight:800;cursor:pointer}.btn:hover{border-color:#67eaff;background:#102841}.btn.primary{background:linear-gradient(90deg,#13bddd,#6a72ff);border:0}.btn.lock{opacity:.45}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:16px 0}.card{padding:15px;border:1px solid #294763;background:#091727;border-radius:15px}.card h3{margin:0 0 8px}.small{font-size:12px;color:#9db5c9;line-height:1.5}.danger{color:#ff718b}.good{color:#76f2b2}.warn{color:#ffd36b}.hide{display:none!important}.bar{height:8px;background:#17263a;border-radius:99px;overflow:hidden}.fill{height:100%;background:#64e7ff}.boss{color:#ff6680}.ability{position:absolute;border:2px dashed #ff5b79;border-radius:50%;transform:translate(-50%,-50%);animation:pulse .8s infinite}@keyframes pulse{50%{opacity:.35;transform:translate(-50%,-50%) scale(1.08)}}#toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);font-weight:900;font-size:20px;text-shadow:0 2px 10px #000;transition:.2s}.shopGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.weapon{border:1px solid #31506d;border-radius:15px;padding:14px;background:#091727}.weapon h3{margin:0 0 5px}.weapon button{margin-top:10px;width:100%}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+  <div class="hud">
+    <div class="pill">WAVE <b id="wave">0</b></div><div class="pill">HP <b id="hp">100</b>/<b id="maxhp">100</b></div>
+    <div class="pill">XP <b id="xp">0</b>/<b id="nextxp">100</b></div><div class="pill">LV <b id="level">1</b></div>
+    <div class="pill">CREDIT <b id="credit">0</b></div><div class="pill">WEAPON <b id="weapon">Pistol</b></div>
+    <div class="pill">DMG <b id="damage">10</b> · RATE <b id="rate">4</b>/s</div>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<div id="start">
+ <div class="panel">
+  <div class="title">NEON WAVE SURVIVOR</div>
+  <p class="sub">WASD / 방향키 이동 · 마우스 조준 · 클릭 발사 · Space 대시 · ESC 상점</p>
+  <div class="grid" id="difficulty"></div>
+  <div class="row"><button class="btn primary" id="startBtn">선택한 난이도로 시작</button></div>
+  <p class="small" style="text-align:center">특별 난이도는 80 Wave에서 보스 5마리를 처치하면 특별 보스가 등장합니다.</p>
+ </div>
+</div>
+
+<div id="shop" class="hide">
+ <div class="panel">
+  <h2>WEAPON SHOP</h2><p class="small">게임 플레이로 Credit을 모아 해금할 수 있습니다. 해금은 브라우저에 저장됩니다.</p>
+  <div class="shopGrid" id="shopList"></div>
+  <div class="row"><button class="btn" id="closeShop">닫기</button></div>
+ </div>
+</div>
+
+<div id="reward" class="hide">
+ <div class="panel">
+  <h2 style="text-align:center;color:#6ceaff">SPECIAL CLEAR</h2>
+  <h1 style="text-align:center">WAVE 80 · SPECIAL BOSS DEFEATED</h1>
+  <p style="text-align:center">SPECIAL UNLOCK TOKEN ×1 — 아래에서 하나를 무료로 선택하세요.</p>
+  <div class="grid" id="rewardList"></div>
+ </div>
+</div>
+
+<div id="gameover" class="hide">
+ <div class="panel" style="text-align:center">
+  <h1 class="danger">GAME OVER</h1><p>Wave <b id="finalWave"></b> · Level <b id="finalLevel"></b> · Credit <b id="finalCredit"></b></p>
+  <button class="btn primary" id="restart">다시 시작</button>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,DPR=Math.min(devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+
+const DIFF={
+ easy:{name:'EASY',hp:1,xp:1.0,cr:1.0,enemySpeed:.72,enemyDmg:6},
+ normal:{name:'NORMAL',hp:1.25,xp:1.35,cr:1.35,enemySpeed:.86,enemyDmg:8},
+ hard:{name:'HARD',hp:1.7,xp:1.8,cr:1.8,enemySpeed:1.02,enemyDmg:11},
+ special:{name:'SPECIAL',hp:2.35,xp:2.5,cr:2.5,enemySpeed:1.18,enemyDmg:15}
+};
+let selected='normal';
+const diffs=document.getElementById('difficulty');
+for(const [k,d] of Object.entries(DIFF)){
+ const el=document.createElement('button');el.className='btn '+(k==='normal'?'primary':'');el.innerHTML='<b>'+d.name+'</b><br><span class="small">Enemy HP ×'+d.hp+' · XP ×'+d.xp+' · Credit ×'+d.cr+'</span>';
+ el.onclick=()=>{selected=k;document.querySelectorAll('#difficulty .btn').forEach(x=>x.classList.remove('primary'));el.classList.add('primary')};diffs.appendChild(el);
+}
+
+const weapons={
+ pistol:{name:'Pistol',price:0,dmg:10,rate:4,spread:.03,color:'#67eaff',kind:'bullet'},
+ smg:{name:'K2',price:1200,dmg:13,rate:9,spread:.08,color:'#9eff76',kind:'bullet'},
+ smg2:{name:'K2 Burst',price:2100,dmg:18,rate:7,spread:.06,color:'#b7ff5a',kind:'bullet'},
+ shotgun:{name:'Heavy Shotgun',price:2500,dmg:75,rate:1.05,spread:.22,pellets:7,color:'#ffcc73',kind:'shotgun'},
+ shotgun2:{name:'Heavy Shotgun II',price:3600,dmg:105,rate:.72,spread:.25,pellets:9,color:'#ff8e68',kind:'shotgun'},
+ sniper:{name:'Full-Map Sniper',price:4000,dmg:250,rate:.38,spread:0,color:'#ff6bdf',kind:'sniper'}
+};
+let unlocked=JSON.parse(localStorage.getItem('nws-unlocked')||'["pistol"]');
+let specialToken=+localStorage.getItem('nws-special-token')||0;
+let player,keys={},mouse={x:W/2,y:H/2,down:false},bullets=[],enemies=[],particles=[],boss=null,wave=0,level=1,xp=0,nextXp=100,credit=0,gameRunning=false,spawnLeft=0,spawnTimer=0,between=0,weaponId='pistol',lastShot=0,lastTime=0,bossKills=0,specialBossSpawned=false,abilityZones=[],difficulty;
+
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape'&&gameRunning)openShop()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+canvas.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
+function toast(t){const x=document.getElementById('toast');x.textContent=t;x.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>x.style.opacity=0,1300)}
+function addXp(n){xp+=Math.round(n*difficulty.xp);while(xp>=nextXp){xp-=nextXp;level++;nextXp=Math.round(nextXp*1.28);player.maxHp+=10;player.hp=Math.min(player.maxHp,player.hp+25);toast('LEVEL UP! +HP');}}
+function addCredit(n){credit+=Math.round(n*difficulty.cr)}
+function startGame(){difficulty=DIFF[selected];document.getElementById('start').classList.add('hide');document.getElementById('gameover').classList.add('hide');wave=0;level=1;xp=0;nextXp=100;credit=0;bossKills=0;specialBossSpawned=false;enemies=[];bullets=[];particles=[];boss=null;abilityZones=[];weaponId='pistol';player={x:W/2,y:H/2,hp:100,maxHp:100,r:15,speed:230,dx:0,dy:0,inv:0};gameRunning=true;nextWave();}
+document.getElementById('startBtn').onclick=startGame;document.getElementById('restart').onclick=startGame;
+
+function nextWave(){if(!gameRunning)return;wave++;document.getElementById('wave').textContent=wave;
+ const isSpecialFinal=selected==='special'&&wave>=80;
+ if(isSpecialFinal){wave=80;spawnLeft=0;specialBossSpawned=true;spawnSpecialBoss();return}
+ const isBossWave=wave%10===0;
+ spawnLeft=isBossWave?0:Math.min(8+Math.floor(wave*1.15),42);
+ if(isBossWave)spawnBoss();
+ else between=.8;
+ toast(isBossWave?'BOSS WAVE '+wave:'WAVE '+wave);
+}
+
+function enemy(kind){const side=Math.floor(Math.random()*4),m=70;let x=side===0?-m:side===1?W+m:Math.random()*W,y=side===2?-m:side===3?H+m:Math.random()*H;
+ const ranged=kind==='ranged';const hp=(ranged?26:42)*(1+wave*.055)*difficulty.hp;
+ return {x,y,r:ranged?11:13,hp,maxHp:hp,speed:(ranged?65:78)*difficulty.enemySpeed*(1+wave*.006),dmg:difficulty.enemyDmg*(ranged?.75:1),ranged,shot:0};
+}
+function spawnEnemy(){const ranged=wave>=3&&Math.random()<Math.min(.15+wave*.006,.42);enemies.push(enemy(ranged?'ranged':'melee'))}
+function spawnBoss(){const abilities=['stun','slow','execution','magic'];const a=abilities[(Math.floor(wave/10)-1)%abilities.length];boss={x:W/2,y:120,r:35,hp:1400*(1+wave*.06)*difficulty.hp,maxHp:1400*(1+wave*.06)*difficulty.hp,speed:45*difficulty.enemySpeed,ability:a,t:3,shot:0,stun:0};toast('BOSS · '+a.toUpperCase())}
+function spawnSpecialBoss(){boss={x:W/2,y:110,r:48,hp:8500*DIFF.special.hp,maxHp:8500*DIFF.special.hp,speed:55,rage:0,ability:'special',t:2.5,shot:0};toast('SPECIAL BOSS APPEARED')}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function shoot(){const w=weapons[weaponId],now=performance.now()/1000;if(now-lastShot<1/w.rate)return;lastShot=now;const a=Math.atan2(mouse.y-player.y,mouse.x-player.x);
+ if(w.kind==='sniper'){bullets.push({x:player.x,y:player.y,vx:Math.cos(a)*1100,vy:Math.sin(a)*1100,r:5,dmg:w.dmg,life:1.5,color:w.color,pierce:99})}
+ else {const n=w.pellets||1;for(let i=0;i<n;i++){const aa=a+(Math.random()-.5)*w.spread;const sp=w.kind==='shotgun'?700:850;bullets.push({x:player.x,y:player.y,vx:Math.cos(aa)*sp,vy:Math.sin(aa)*sp,r:w.kind==='shotgun'?4:3,dmg:w.dmg*(w.kind==='shotgun'?1:1),life:1.2,color:w.color,pierce:w.kind==='shotgun'?1:2})}}
+}
+function hurt(n){if(player.inv>0)return;player.hp-=n;player.inv=.18;if(player.hp<=0)endGame()}
+function killEnemy(e){addXp(e.ranged?14:10);addCredit(e.ranged?12:8);for(let i=0;i<8;i++)particles.push({x:e.x,y:e.y,vx:(Math.random()-.5)*160,vy:(Math.random()-.5)*160,life:.4});}
+function damageBoss(n){if(!boss)return;boss.hp-=n; if(boss.hp<=0){const special=boss.ability==='special';addXp(special?1200:220+wave*8);addCredit(special?3500:350+wave*12);bossKills++;if(special){gameRunning=false;showReward()}else{boss=null;toast('BOSS DEFEATED · +CREDIT')}}}
+function update(dt){
+ if(!gameRunning)return;
+ player.inv=Math.max(0,player.inv-dt);let mx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0),my=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);const l=Math.hypot(mx,my)||1;
+ player.x=Math.max(20,Math.min(W-20,player.x+mx/l*player.speed*dt));player.y=Math.max(55,Math.min(H-20,player.y+my/l*player.speed*dt));if(mouse.down)shoot();
+ spawnTimer-=dt;
+ if(spawnLeft>0&&spawnTimer<=0){spawnEnemy();spawnLeft--;spawnTimer=Math.max(.16,.62-wave*.003)}
+ for(const e of enemies){const d=dist(e,player),a=Math.atan2(player.y-e.y,player.x-e.x);if(e.ranged){if(d>230){e.x+=Math.cos(a)*e.speed*dt;e.y+=Math.sin(a)*e.speed*dt}else if(d<180){e.x-=Math.cos(a)*e.speed*.55*dt;e.y-=Math.sin(a)*e.speed*.55*dt}e.shot-=dt;if(e.shot<=0&&d<520){e.shot=2.2;bullets.push({x:e.x,y:e.y,vx:Math.cos(a)*260,vy:Math.sin(a)*260,r:5,dmg:e.dmg,life:3,enemy:true,color:'#ff6688'})}}else{e.x+=Math.cos(a)*e.speed*dt;e.y+=Math.sin(a)*e.speed*dt;if(d<e.r+player.r)hurt(e.dmg)}}
+ for(let i=enemies.length-1;i>=0;i--){if(enemies[i].hp<=0){killEnemy(enemies[i]);enemies.splice(i,1)}}
+ if(boss){const d=dist(boss,player),a=Math.atan2(player.y-boss.y,player.x-boss.x);if(d>130){boss.x+=Math.cos(a)*boss.speed*dt;boss.y+=Math.sin(a)*boss.speed*dt}else if(d<90){boss.x-=Math.cos(a)*boss.speed*.5*dt;boss.y-=Math.sin(a)*boss.speed*.5*dt}
+  boss.t-=dt;if(boss.t<=0){boss.t=boss.ability==='special'?1.8:4.2;abilityZones.push({x:player.x,y:player.y,r:boss.ability==='execution'?110:150,life:1.2,type:boss.ability});}
+  boss.shot-=dt;if(boss.shot<=0&&boss.ability==='magic'){boss.shot=1.4;bullets.push({x:boss.x,y:boss.y,vx:Math.cos(a)*330,vy:Math.sin(a)*330,r:7,dmg:22,life:3,enemy:true,color:'#bd69ff'})}
+  if(d<boss.r+player.r)hurt(boss.ability==='execution'?45:18)
+ }
+ for(let i=abilityZones.length-1;i>=0;i--){const z=abilityZones[i];z.life-=dt;if(z.life<=0){abilityZones.splice(i,1);continue}if(dist(z,player)<z.r){if(z.type==='stun')player.stun=.8;if(z.type==='slow')player.slow=1.8;if(z.type==='execution'&&z.life<.3)hurt(999);if(z.type==='magic')hurt(20)}}
+ player.stun=Math.max(0,(player.stun||0)-dt);player.slow=Math.max(0,(player.slow||0)-dt);if(player.slow>0)player.speed=115;else player.speed=230;
+ for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;let remove=b.life<=0||b.x<-50||b.x>W+50||b.y<-50||b.y>H+50;
+  if(!remove&&!b.enemy){for(let j=enemies.length-1;j>=0;j--){const e=enemies[j];if(dist(b,e)<b.r+e.r){e.hp-=b.dmg;b.pierce--;if(b.pierce<=0){remove=true;break}}}if(!remove&&boss&&dist(b,boss)<b.r+boss.r){damageBoss(b.dmg);b.pierce--;if(b.pierce<=0)remove=true}}
+  else if(!remove&&b.enemy&&dist(b,player)<b.r+player.r){hurt(b.dmg);remove=true}
+  if(remove)bullets.splice(i,1);
+ }
+ for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;if(p.life<=0)particles.splice(i,1)}
+ if(spawnLeft===0&&enemies.length===0&&!boss&&between>0){between-=dt;if(between<=0){if(wave<80||selected!=='special')nextWave()}}
+ if(selected==='special'&&wave===80&&!boss&&bossKills>=5&&!specialBossSpawned){specialBossSpawned=true;spawnSpecialBoss()}
+ if(selected==='special'&&wave<80&&bossKills>=5&&!specialBossSpawned){/* final boss is reserved for wave 80 */}
+ updateUI();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.strokeStyle='#18304a';ctx.globalAlpha=.35;for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,50);ctx.lineTo(x,H);ctx.stroke()}for(let y=50;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}ctx.globalAlpha=1;
+ for(const z of abilityZones){ctx.strokeStyle=z.type==='execution'?'#ff456b':'#ff9f5b';ctx.lineWidth=3;ctx.beginPath();ctx.arc(z.x,z.y,z.r*(1-z.life/1.2+.25),0,Math.PI*2);ctx.stroke();ctx.fillStyle='#ff476322';ctx.fill()}
+ for(const b of bullets){ctx.fillStyle=b.color||'#fff';ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill()}
+ for(const e of enemies){ctx.fillStyle=e.ranged?'#ff7a9a':'#ff4d69';ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#18283b';ctx.fillRect(e.x-16,e.y-e.r-9,32,4);ctx.fillStyle='#7ff';ctx.fillRect(e.x-16,e.y-e.r-9,32*Math.max(0,e.hp/e.maxHp),4)}
+ if(boss){ctx.fillStyle=boss.ability==='special'?'#d95cff':'#ff335d';ctx.beginPath();ctx.arc(boss.x,boss.y,boss.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#1a0d1d';ctx.fillRect(boss.x-70,boss.y-boss.r-16,140,7);ctx.fillStyle='#ff5577';ctx.fillRect(boss.x-70,boss.y-boss.r-16,140*Math.max(0,boss.hp/boss.maxHp),7)}
+ if(player){ctx.save();ctx.globalAlpha=player.inv>0?.45:1;ctx.fillStyle='#63e7ff';ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();const a=Math.atan2(mouse.y-player.y,mouse.x-player.x);ctx.strokeStyle='#dff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(player.x,player.y);ctx.lineTo(player.x+Math.cos(a)*28,player.y+Math.sin(a)*28);ctx.stroke();ctx.restore()}
+ requestAnimationFrame(draw)
+}
+function updateUI(){if(!player)return;document.getElementById('hp').textContent=Math.max(0,Math.ceil(player.hp));document.getElementById('maxhp').textContent=Math.ceil(player.maxHp);document.getElementById('xp').textContent=xp;document.getElementById('nextxp').textContent=nextXp;document.getElementById('level').textContent=level;document.getElementById('credit').textContent=credit;document.getElementById('weapon').textContent=weapons[weaponId].name;document.getElementById('damage').textContent=weapons[weaponId].dmg;document.getElementById('rate').textContent=weapons[weaponId].rate}
+function openShop(){if(!gameRunning)return;document.getElementById('shop').classList.remove('hide');renderShop()}
+function renderShop(){const box=document.getElementById('shopList');box.innerHTML='';for(const [id,w] of Object.entries(weapons)){const owned=unlocked.includes(id);const d=document.createElement('div');d.className='weapon';d.innerHTML='<h3>'+w.name+'</h3><div class="small">DMG '+w.dmg+' · '+w.rate+'/s · '+(w.kind==='sniper'?'전맵 관통':'일반 공격')+'</div><div class="small">'+(owned?'해금됨':'가격 '+w.price.toLocaleString()+' Credit')+'</div>';const b=document.createElement('button');b.className='btn '+(owned?'primary':'');b.textContent=owned?'장착':(credit>=w.price?'구매':'잠김');b.onclick=()=>{if(owned){weaponId=id;toast(w.name+' 장착');renderShop()}else if(credit>=w.price){credit-=w.price;unlocked.push(id);localStorage.setItem('nws-unlocked',JSON.stringify(unlocked));weaponId=id;toast('UNLOCKED · '+w.name);renderShop()}};d.appendChild(b);box.appendChild(d)}}
+document.getElementById('closeShop').onclick=()=>document.getElementById('shop').classList.add('hide');
+function showReward(){document.getElementById('reward').classList.remove('hide');const box=document.getElementById('rewardList');box.innerHTML='';const choices=[['sniper','SNIPER'],['shotgun2','HEAVY SHOTGUN II'],['smg2','K2 BURST']];for(const [id,n] of choices){const d=document.createElement('div');d.className='card';d.innerHTML='<h3>'+n+'</h3><p class="small">원래 '+weapons[id].price.toLocaleString()+' Credit</p>';const b=document.createElement('button');b.className='btn primary';b.textContent='FREE UNLOCK';b.onclick=()=>{if(!unlocked.includes(id))unlocked.push(id);localStorage.setItem('nws-unlocked',JSON.stringify(unlocked));specialToken++;localStorage.setItem('nws-special-token',specialToken);document.getElementById('reward').classList.add('hide');document.getElementById('start').classList.remove('hide');toast('SPECIAL REWARD UNLOCKED');};d.appendChild(b);box.appendChild(d)}}
+function endGame(){gameRunning=false;document.getElementById('finalWave').textContent=wave;document.getElementById('finalLevel').textContent=level;document.getElementById('finalCredit').textContent=credit;document.getElementById('gameover').classList.remove('hide')}
+let t=performance.now();function loop(now){const dt=Math.min(.033,(now-t)/1000);t=now;update(dt);requestAnimationFrame(loop)}requestAnimationFrame(loop);requestAnimationFrame(draw);
+</script>
+</body>
+</html>
