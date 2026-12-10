@@ -85,64 +85,85 @@ const weapons={
 };
 let unlocked=JSON.parse(localStorage.getItem('nws-unlocked')||'["pistol"]');
 let specialToken=+localStorage.getItem('nws-special-token')||0;
-let player,keys={},mouse={x:W/2,y:H/2,down:false},bullets=[],enemies=[],particles=[],boss=null,wave=0,level=1,xp=0,nextXp=100,credit=0,gameRunning=false,spawnLeft=0,spawnTimer=0,between=0,weaponId='pistol',lastShot=0,lastTime=0,bossKills=0,specialBossSpawned=false,abilityZones=[],difficulty;
+let player,mouse={x:W/2,y:H/2,down:false},bullets=[],enemies=[],particles=[],boss=null,wave=0,level=1,xp=0,nextXp=100,credit=0,gameRunning=false,spawnLeft=0,spawnTimer=0,between=0,weaponId='pistol',lastShot=0,lastTime=0,bossKills=0,specialBossSpawned=false,abilityZones=[],difficulty;
 
 // =========================
 // KEYBOARD CONTROL
 // =========================
-const keys = {};
+const keys = Object.create(null);
 let dashCooldown = 0;
 let dashTime = 0;
 
-addEventListener('keydown', e => {
-  const key = e.key.toLowerCase();
+const GAME_KEY_CODES = new Set([
+  'KeyW','KeyA','KeyS','KeyD',
+  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+  'Space','Enter','Escape'
+]);
 
-  // 브라우저 기본 동작 방지
-  if (
-    key === ' ' ||
-    key === 'arrowup' ||
-    key === 'arrowdown' ||
-    key === 'arrowleft' ||
-    key === 'arrowright'
-  ) {
+window.addEventListener('keydown', e => {
+  const code = e.code;
+
+  if (GAME_KEY_CODES.has(code)) {
     e.preventDefault();
+    e.stopPropagation();
   }
 
-  keys[key] = true;
+  // Ignore browser key-repeat for one-shot actions.
+  if (e.repeat && (code === 'Space' || code === 'Enter' || code === 'Escape')) {
+    return;
+  }
 
-  // ESC = 상점
-  if (key === 'escape' && gameRunning) {
-    e.preventDefault();
+  if (code === 'Escape' && gameRunning) {
     openShop();
+    return;
   }
 
-  // SPACE = 대시
-  if (key === ' ' && gameRunning && dashCooldown <= 0) {
-    dashTime = 0.18;
-    dashCooldown = 1.2;
+  if (code === 'Space' && gameRunning) {
+    if (dashCooldown <= 0) {
+      dashTime = 0.18;
+      dashCooldown = 1.2;
+    }
+    return;
   }
 
-  // ENTER = 게임 시작
-  if (key === 'enter' && !gameRunning) {
+  if (code === 'Enter' && !gameRunning) {
     const start = document.getElementById('start');
-    if (!start.classList.contains('hide')) {
+    if (start && !start.classList.contains('hide')) {
       startGame();
     }
+    return;
+  }
+
+  keys[code] = true;
+});
+
+window.addEventListener('keyup', e => {
+  const code = e.code;
+  if (GAME_KEY_CODES.has(code)) e.preventDefault();
+  keys[code] = false;
+});
+
+window.addEventListener('blur', () => {
+  for (const code in keys) keys[code] = false;
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    for (const code in keys) keys[code] = false;
   }
 });
 
-addEventListener('keyup', e => {
-  keys[e.key.toLowerCase()] = false;
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) mouse.down = true;
+});
+window.addEventListener('mouseup', () => {
+  mouse.down = false;
 });
 
-// 브라우저가 포커스를 잃었다가 돌아왔을 때
-addEventListener('blur', () => {
-  for (const key in keys) {
-    keys[key] = false;
-  }
-});
-canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
-canvas.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
 function toast(t){const x=document.getElementById('toast');x.textContent=t;x.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>x.style.opacity=0,1300)}
 function addXp(n){xp+=Math.round(n*difficulty.xp);while(xp>=nextXp){xp-=nextXp;level++;nextXp=Math.round(nextXp*1.28);player.maxHp+=10;player.hp=Math.min(player.maxHp,player.hp+25);toast('LEVEL UP! +HP');}}
 function addCredit(n){credit+=Math.round(n*difficulty.cr)}
@@ -182,12 +203,12 @@ dashCooldown=Math.max(0,dashCooldown-dt);
 
 // 이동 방향
 let mx =
-  (keys['d'] || keys['arrowright'] ? 1 : 0) -
-  (keys['a'] || keys['arrowleft'] ? 1 : 0);
+  (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+  (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
 
 let my =
-  (keys['s'] || keys['arrowdown'] ? 1 : 0) -
-  (keys['w'] || keys['arrowup'] ? 1 : 0);
+  (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
+  (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0);
 
 const l=Math.hypot(mx,my)||1;
 
